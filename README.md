@@ -84,6 +84,11 @@ ANALYST_BASE_URL=http://localhost:8080/v1 ANALYST_MODEL=my-model \
   --out results.md --hardware "what it ran on"
 ```
 
+The report gives, for every question, the attempts, model calls, tokens and seconds it
+took. With `--price-in` and `--price-out` (USD per million tokens) it also gives the cost
+per question and the cost per correct answer, which is the figure that compares two
+models fairly: a wrong answer costs as much as a right one.
+
 The gold run scores 12 of 12 on each suite's warehouse, which checks the suites and
 the harness, not any model. No model has been scored yet; results
 will be reported by model, with latency per question, once they have been measured.

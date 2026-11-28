@@ -6,6 +6,7 @@ import pytest
 from data_analyst_agent import cli
 from data_analyst_agent.bench import (
     GoldProvider,
+    Suite,
     SuiteError,
     format_results,
     load_suite,
@@ -227,3 +228,95 @@ def test_bench_command_reports_a_bad_suite(
     status = cli.main(["bench", str(bad), "--warehouse", f"duckdb:///{warehouse_file}", "--gold"])
     assert status == 1
     assert "schemas" in capsys.readouterr().err
+
+
+class _Metered:
+    """The gold provider, reporting tokens the way a real endpoint would."""
+
+    def __init__(self, suite: Suite) -> None:
+        from data_analyst_agent.providers import Usage
+
+        self._inner = GoldProvider(suite)
+        self.usage = Usage()
+
+    def complete(self, messages: object) -> str:
+        self.usage.calls += 1
+        self.usage.input_tokens += 1000
+        self.usage.output_tokens += 50
+        return self._inner.complete(messages)  # type: ignore[arg-type]
+
+
+def test_each_question_records_the_calls_and_tokens_it_took(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path
+) -> None:
+    suite = load_suite(small_suite)
+    warehouse = DuckDBWarehouse(warehouse_file, suite.schemas)
+    result = run_suite(suite, _Metered(suite), warehouse, tmp_path)
+    # One call for the query and one for the answer, per question.
+    assert [(r.model_calls, r.input_tokens, r.output_tokens) for r in result.results] == [
+        (2, 2000, 100)
+    ] * 3
+    assert (result.input_tokens, result.output_tokens) == (6000, 300)
+
+
+def test_a_failed_question_still_shows_what_it_spent(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path
+) -> None:
+    suite = load_suite(small_suite)
+    warehouse = DuckDBWarehouse(warehouse_file, suite.schemas)
+    # Three unusable replies exhaust the repair budget for the first question.
+    provider = ScriptedProvider(["no sql here"] * 3)
+    result = run_suite(suite, provider, warehouse, tmp_path)
+    assert result.results[0].correct is False and result.results[0].model_calls == 3
+    assert result.results[1].model_calls == 0  # nothing left to ask with
+
+
+def test_the_report_gives_time_tokens_and_cost_per_correct_answer(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path
+) -> None:
+    from data_analyst_agent.bench import Prices
+
+    suite = load_suite(small_suite)
+    warehouse = DuckDBWarehouse(warehouse_file, suite.schemas)
+    ticks = iter(range(100))
+    result = run_suite(
+        suite, _Metered(suite), warehouse, tmp_path, clock=lambda: float(next(ticks))
+    )
+    plain = format_results(result, model="m", hardware="2 vCPUs")
+    assert "Median time per question: 1.00 s." in plain
+    assert "Tokens: 6,000 in and 300 out (2,100 per question)." in plain
+    assert "USD" not in plain
+    assert (
+        "| Question | Result | Attempts | Model calls | Tokens in | Tokens out | Seconds | Why |"
+        in plain
+    )
+
+    priced = format_results(result, model="m", hardware="2 vCPUs", prices=Prices(3.0, 15.0))
+    # 6,000 * 3 + 300 * 15 = 22,500 millionths of a dollar.
+    assert "Cost at 3 USD in and 15 USD out per million tokens: 0.0225 USD, " in priced
+    assert "0.0075 USD per correct answer." in priced
+    assert "| s1 | correct | 1 | 2 | 2,000 | 100 | 1.00 | 0.0075 | same values |" in priced
+
+
+def test_a_provider_that_reports_no_tokens_gets_no_cost(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path
+) -> None:
+    from data_analyst_agent.bench import Prices
+
+    suite = load_suite(small_suite)
+    warehouse = DuckDBWarehouse(warehouse_file, suite.schemas)
+    result = run_suite(suite, GoldProvider(suite), warehouse, tmp_path)
+    text = format_results(result, model="gold", hardware="x", prices=Prices(3.0, 15.0))
+    assert "Tokens: the provider reported none." in text and "USD" not in text
+    with pytest.raises(SuiteError, match="prices cannot be negative"):
+        Prices(-1.0, 2.0)
+
+
+def test_bench_command_needs_both_prices_or_neither(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = ["bench", str(small_suite), "--warehouse", f"duckdb:///{warehouse_file}", "--gold"]
+    base += ["--trace-dir", str(tmp_path / "traces")]
+    assert cli.main([*base, "--price-in", "3"]) != 0
+    assert "both --price-in and --price-out" in capsys.readouterr().err
+    assert cli.main([*base, "--price-in", "3", "--price-out", "15"]) == 0

@@ -8,6 +8,7 @@ order, so row order is scored). See ``benchmarks/commerce/questions.toml``.
 
 from __future__ import annotations
 
+import statistics
 import time
 import tomllib
 from collections.abc import Callable, Sequence
@@ -18,7 +19,7 @@ from typing import Any
 from data_analyst_agent.agent import AgentError, ask
 from data_analyst_agent.grounding import DbtDocs
 from data_analyst_agent.guardrails import GuardrailError, Policy, check
-from data_analyst_agent.providers import Message, Provider, ProviderError
+from data_analyst_agent.providers import Message, Provider, ProviderError, Usage, usage_of
 from data_analyst_agent.scoring import Comparison, compare
 from data_analyst_agent.warehouse import DuckDBWarehouse
 
@@ -114,6 +115,24 @@ class QuestionResult:
     seconds: float
     attempts: int
     sql: str | None
+    model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class Prices:
+    """USD per million tokens, as providers quote them."""
+
+    input: float
+    output: float
+
+    def __post_init__(self) -> None:
+        if self.input < 0 or self.output < 0:
+            raise SuiteError("prices cannot be negative")
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return (input_tokens * self.input + output_tokens * self.output) / 1_000_000
 
 
 @dataclass(frozen=True)
@@ -124,6 +143,18 @@ class SuiteResult:
     @property
     def accuracy(self) -> float:
         return sum(r.correct for r in self.results) / len(self.results)
+
+    @property
+    def median_seconds(self) -> float:
+        return statistics.median(r.seconds for r in self.results)
+
+    @property
+    def input_tokens(self) -> int:
+        return sum(r.input_tokens for r in self.results)
+
+    @property
+    def output_tokens(self) -> int:
+        return sum(r.output_tokens for r in self.results)
 
     def by_tag(self) -> dict[str, tuple[int, int]]:
         """Correct and total per tag."""
@@ -146,8 +177,10 @@ class GoldProvider:
     def __init__(self, suite: Suite) -> None:
         self._gold = {q.question: q.gold for q in suite.questions}
         self._pending: str | None = None
+        self.usage = Usage()
 
     def complete(self, messages: Sequence[Message]) -> str:
+        self.usage.calls += 1
         if self._pending is not None:
             self._pending = None
             return "Answered with the gold query."
@@ -171,6 +204,7 @@ def run_suite(
     results = []
     for q in suite.questions:
         gold = warehouse.run(check(q.gold, policy))
+        before = usage_of(provider)
         started = clock()
         try:
             answer = ask(
@@ -183,27 +217,54 @@ def run_suite(
                 docs=docs,
             )
         except (AgentError, ProviderError) as error:
+            spent = usage_of(provider).since(before)
             results.append(
                 QuestionResult(
-                    q.id, q.tags, False, f"no answer: {error}", clock() - started, 0, None
+                    q.id,
+                    q.tags,
+                    False,
+                    f"no answer: {error}",
+                    clock() - started,
+                    0,
+                    None,
+                    spent.calls,
+                    spent.input_tokens,
+                    spent.output_tokens,
                 )
             )
             continue
         seconds = clock() - started
+        spent = usage_of(provider).since(before)
         if answer.result.truncated:
             verdict = Comparison(False, "result was cut at the row limit")
         else:
             verdict = compare(gold.rows, answer.result.rows, ordered=q.ordered)
         results.append(
             QuestionResult(
-                q.id, q.tags, verdict.match, verdict.reason, seconds, answer.attempts, answer.sql
+                q.id,
+                q.tags,
+                verdict.match,
+                verdict.reason,
+                seconds,
+                answer.attempts,
+                answer.sql,
+                spent.calls,
+                spent.input_tokens,
+                spent.output_tokens,
             )
         )
     return SuiteResult(suite.name, tuple(results))
 
 
-def format_results(result: SuiteResult, *, model: str, hardware: str) -> str:
-    """A Markdown report: the headline, accuracy per tag, and every question."""
+def format_results(
+    result: SuiteResult, *, model: str, hardware: str, prices: Prices | None = None
+) -> str:
+    """A Markdown report: the headline, accuracy per tag, and every question with what it
+    took: attempts, model calls, tokens and seconds, and its cost when prices are given.
+
+    Wrong answers cost as much as right ones, so the report also gives the cost per
+    correct answer, which is the number that compares two models fairly.
+    """
     correct = sum(r.correct for r in result.results)
     total = len(result.results)
     lines = [
@@ -211,12 +272,38 @@ def format_results(result: SuiteResult, *, model: str, hardware: str) -> str:
         "",
         f"Execution accuracy: **{correct} of {total}** ({result.accuracy:.0%}). {hardware}.",
         "",
-        "| Tag | Correct |",
-        "|---|---|",
+        f"Median time per question: {result.median_seconds:.2f} s.",
     ]
+    tokens = result.input_tokens + result.output_tokens
+    if tokens:
+        lines.append(
+            f"Tokens: {result.input_tokens:,} in and {result.output_tokens:,} out "
+            f"({tokens / total:,.0f} per question)."
+        )
+    else:
+        lines.append("Tokens: the provider reported none.")
+    if prices is not None and tokens:
+        spent = prices.cost(result.input_tokens, result.output_tokens)
+        per_correct = (
+            f"{spent / correct:.4f} USD per correct answer" if correct else "no correct answer"
+        )
+        lines.append(
+            f"Cost at {prices.input:g} USD in and {prices.output:g} USD out per million "
+            f"tokens: {spent:.4f} USD, {per_correct}."
+        )
+    lines += ["", "| Tag | Correct |", "|---|---|"]
     lines += [f"| {tag} | {c} of {n} |" for tag, (c, n) in result.by_tag().items()]
-    lines += ["", "| Question | Result | Attempts | Seconds | Why |", "|---|---|---|---|---|"]
+    costed = prices is not None and tokens > 0
+    header = "| Question | Result | Attempts | Model calls | Tokens in | Tokens out | Seconds |"
+    lines += ["", header + (" USD |" if costed else "") + " Why |"]
+    lines.append("|---|---|---|---|---|---|---|" + ("---|" if costed else "") + "---|")
     for r in result.results:
         mark = "correct" if r.correct else "wrong"
-        lines.append(f"| {r.id} | {mark} | {r.attempts} | {r.seconds:.2f} | {r.reason} |")
+        row = (
+            f"| {r.id} | {mark} | {r.attempts} | {r.model_calls} | {r.input_tokens:,} "
+            f"| {r.output_tokens:,} | {r.seconds:.2f} |"
+        )
+        if costed and prices is not None:
+            row += f" {prices.cost(r.input_tokens, r.output_tokens):.4f} |"
+        lines.append(f"{row} {r.reason} |")
     return "\n".join(lines) + "\n"
