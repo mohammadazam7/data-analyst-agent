@@ -29,17 +29,45 @@ class Provider(Protocol):
     def complete(self, messages: Sequence[Message]) -> str: ...
 
 
+@dataclass
+class Usage:
+    """What a provider has been asked so far. Token counts are what the server
+    reported; a server that reports none leaves them at zero."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    def since(self, earlier: Usage) -> Usage:
+        return Usage(
+            self.calls - earlier.calls,
+            self.input_tokens - earlier.input_tokens,
+            self.output_tokens - earlier.output_tokens,
+        )
+
+    def copy(self) -> Usage:
+        return Usage(self.calls, self.input_tokens, self.output_tokens)
+
+
+def usage_of(provider: Provider) -> Usage:
+    """The provider's running usage, or zeros for one that does not keep count."""
+    found = getattr(provider, "usage", None)
+    return found.copy() if isinstance(found, Usage) else Usage()
+
+
 class ScriptedProvider:
     """Returns canned replies in order and keeps every request it was given."""
 
     def __init__(self, replies: Iterable[str]) -> None:
         self._replies: deque[str] = deque(replies)
         self.calls: list[list[Message]] = []
+        self.usage = Usage()
 
     def complete(self, messages: Sequence[Message]) -> str:
         self.calls.append(list(messages))
         if not self._replies:
             raise ProviderError("scripted provider has no reply left")
+        self.usage.calls += 1  # like a real endpoint, only answered calls are counted
         return self._replies.popleft()
 
 
@@ -91,6 +119,7 @@ class OpenAICompatibleProvider:
     def __init__(self, config: HTTPConfig, transport: Transport = _urllib_transport) -> None:
         self.config = config
         self._transport = transport
+        self.usage = Usage()
 
     def complete(self, messages: Sequence[Message]) -> str:
         headers = {"Content-Type": "application/json"}
@@ -104,7 +133,12 @@ class OpenAICompatibleProvider:
             raw = self._transport(url, headers, body, self.config.timeout_s)
         except (urllib.error.URLError, TimeoutError, OSError) as err:
             raise ProviderError(f"model endpoint could not be reached: {err}") from err
-        return _content(raw)
+        text = _content(raw)
+        tokens_in, tokens_out = _token_counts(raw)
+        self.usage.calls += 1
+        self.usage.input_tokens += tokens_in
+        self.usage.output_tokens += tokens_out
+        return text
 
 
 def _content(raw: bytes) -> str:
@@ -116,3 +150,14 @@ def _content(raw: bytes) -> str:
     if not isinstance(text, str):
         raise ProviderError("model response content is not text")
     return text
+
+
+def _token_counts(raw: bytes) -> tuple[int, int]:
+    """Prompt and completion tokens from the response's ``usage``, or zeros."""
+    usage = json.loads(raw).get("usage")
+
+    def count(name: str) -> int:
+        value = usage.get(name) if isinstance(usage, dict) else None
+        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+    return count("prompt_tokens"), count("completion_tokens")

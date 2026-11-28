@@ -14,7 +14,14 @@ import sys
 from pathlib import Path
 
 from data_analyst_agent.agent import AgentError, AgentResult, ask, new_trace_path
-from data_analyst_agent.bench import GoldProvider, SuiteError, format_results, load_suite, run_suite
+from data_analyst_agent.bench import (
+    GoldProvider,
+    Prices,
+    SuiteError,
+    format_results,
+    load_suite,
+    run_suite,
+)
 from data_analyst_agent.grounding import DbtDocs, GroundingError
 from data_analyst_agent.guardrails import Policy
 from data_analyst_agent.providers import (
@@ -88,6 +95,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument(
         "--hardware", default="Hardware not stated", help="described in the report, e.g. '2 vCPUs'"
     )
+    bench_parser.add_argument(
+        "--price-in", type=float, help="USD per million input tokens, to report cost"
+    )
+    bench_parser.add_argument(
+        "--price-out", type=float, help="USD per million output tokens, to report cost"
+    )
     return parser
 
 
@@ -140,7 +153,10 @@ def run_bench(args: argparse.Namespace, provider: Provider | None, model: str) -
         )
     finally:
         warehouse.close()
-    return format_results(result, model=model, hardware=args.hardware)
+    if (args.price_in is None) != (args.price_out is None):
+        raise CLIError("give both --price-in and --price-out, or neither")
+    prices = Prices(args.price_in, args.price_out) if args.price_in is not None else None
+    return format_results(result, model=model, hardware=args.hardware, prices=prices)
 
 
 def main(argv: list[str] | None = None) -> int:

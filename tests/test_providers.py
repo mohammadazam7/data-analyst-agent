@@ -99,3 +99,62 @@ def test_openai_provider_rejects_unusable_responses(body: bytes) -> None:
     provider = OpenAICompatibleProvider(HTTPConfig("http://localhost:1", "m"), FakeTransport(body))
     with pytest.raises(ProviderError):
         provider.complete(QUESTION)
+
+
+def _reply_with_usage(text: str, usage: object) -> bytes:
+    body = {"choices": [{"message": {"role": "assistant", "content": text}}], "usage": usage}
+    return json.dumps(body).encode()
+
+
+def test_token_counts_reported_by_the_server_are_added_up() -> None:
+    config = HTTPConfig("http://localhost:8080/v1", "tiny")
+    transport = FakeTransport(
+        _reply_with_usage("ok", {"prompt_tokens": 120, "completion_tokens": 30})
+    )
+    provider = OpenAICompatibleProvider(config, transport)
+    provider.complete(QUESTION)
+    provider.complete(QUESTION)
+    assert (provider.usage.calls, provider.usage.input_tokens, provider.usage.output_tokens) == (
+        2,
+        240,
+        60,
+    )
+
+
+@pytest.mark.parametrize(
+    "usage", [None, "many", {"prompt_tokens": "x"}, {"prompt_tokens": -5}, [1]]
+)
+def test_missing_or_odd_usage_counts_the_call_and_no_tokens(usage: object) -> None:
+    config = HTTPConfig("http://localhost:8080/v1", "tiny")
+    provider = OpenAICompatibleProvider(config, FakeTransport(_reply_with_usage("ok", usage)))
+    assert provider.complete(QUESTION) == "ok"
+    assert (provider.usage.calls, provider.usage.input_tokens, provider.usage.output_tokens) == (
+        1,
+        0,
+        0,
+    )
+
+
+def test_a_failed_request_is_not_counted_as_a_call() -> None:
+    config = HTTPConfig("http://localhost:8080/v1", "tiny")
+    provider = OpenAICompatibleProvider(config, FakeTransport(urllib.error.URLError("refused")))
+    with pytest.raises(ProviderError):
+        provider.complete(QUESTION)
+    assert provider.usage.calls == 0
+
+
+def test_usage_can_be_read_from_any_provider_and_differenced() -> None:
+    from data_analyst_agent.providers import Usage, usage_of
+
+    class Bare:
+        def complete(self, messages: object) -> str:
+            return "ok"
+
+    assert usage_of(Bare()) == Usage()  # type: ignore[arg-type]
+    scripted = ScriptedProvider(["a", "b", "c"])
+    scripted.complete(QUESTION)
+    before = usage_of(scripted)
+    scripted.complete(QUESTION)
+    scripted.complete(QUESTION)
+    assert usage_of(scripted).since(before) == Usage(calls=2)
+    assert before.calls == 1  # a snapshot, not a view of the live counter
