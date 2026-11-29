@@ -30,6 +30,8 @@ from data_analyst_agent.providers import (
     ProviderError,
     config_from_env,
 )
+from data_analyst_agent.traces import TraceError, format_runs
+from data_analyst_agent.traces import read as read_traces
 from data_analyst_agent.warehouse import DuckDBWarehouse
 
 DEFAULT_TRACE_DIR = Path(".analyst/traces")
@@ -76,6 +78,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ask_parser.add_argument("--max-repairs", type=int, default=2)
     ask_parser.add_argument("--trace-dir", type=Path, default=DEFAULT_TRACE_DIR)
     ask_parser.add_argument("--dbt-manifest", type=Path, help=MANIFEST_HELP)
+
+    trace_parser = sub.add_parser("trace", help="summarise run traces: repairs, refusals, warnings")
+    trace_parser.add_argument("path", type=Path, help="a trace file, or a directory of them")
+    trace_parser.add_argument(
+        "--totals", action="store_true", help="print the totals only, not one block per question"
+    )
 
     bench_parser = sub.add_parser("bench", help="score the agent on a question suite")
     bench_parser.add_argument(
@@ -171,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
             print()
             print(result.sql)
             return 0
+        if args.command == "trace":
+            print(format_runs(read_traces(args.path), details=not args.totals))
+            return 0
         if args.command == "bench":
             if args.gold:
                 report = run_bench(args, None, "gold queries")
@@ -181,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.out is not None:
                 args.out.write_text(report, encoding="utf-8")
             return 0
-    except (CLIError, ProviderError, AgentError, SuiteError, GroundingError) as err:
+    except (CLIError, ProviderError, AgentError, SuiteError, GroundingError, TraceError) as err:
         print(f"analyst: {err}", file=sys.stderr)
         return 1
     return 1

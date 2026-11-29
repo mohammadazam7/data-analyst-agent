@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst trace`: reads run traces back and reports answers, repairs, refusals, query
+  errors and result warnings per question and in total.
 - `analyst bench` records model calls and tokens per question and reports the median
   time per question; with `--price-in` and `--price-out` it reports cost per question
   and per correct answer.
