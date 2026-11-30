@@ -57,6 +57,7 @@ analyst ask "What was SLA attainment by tier last month?" \
   --warehouse duckdb:///support.duckdb --schema marts      # works today
 analyst bench benchmarks/support-bi/questions.toml \
   --warehouse duckdb:///support.duckdb                     # works today
+analyst trace .analyst/traces              # works today: what each run cost on the way
 analyst mcp                                # planned, M3: serve the agent to other agents
 ```
 
@@ -88,6 +89,30 @@ The report gives, for every question, the attempts, model calls, tokens and seco
 took. With `--price-in` and `--price-out` (USD per million tokens) it also gives the cost
 per question and the cost per correct answer, which is the figure that compares two
 models fairly: a wrong answer costs as much as a right one.
+
+A score says how many answers were right. `analyst trace` reads the JSONL traces of a
+run back and says what happened on the way, without running anything:
+
+```text
+4 questions: 3 answered (2 on the first query, 1 after a repair), 1 failed, 0 unfinished
+7 queries attempted, 4 refused by the guardrails, 0 failed in the warehouse
+Answers written over a result with a warning: empty (1)
+Most common reasons a query was lost:
+  4 x schema raw is not one of the allowed schemas
+
+answered: how many cases, second try?
+  query 1 refused: schema raw is not one of the allowed schemas
+  query 2 returned 1 rows: select count(*) n from marts.cases
+
+answered: cases in the north?
+  query 1 returned 0 rows: select id from marts.cases where region = 'north'
+  warning: empty
+...
+```
+
+with one block per question: each lost query and why, the query the answer was written
+from, and any warning raised on its result. This example is four scripted runs from the
+tests, not a model's results.
 
 The gold run scores 12 of 12 on each suite's warehouse, which checks the suites and
 the harness, not any model. No model has been scored yet; results
