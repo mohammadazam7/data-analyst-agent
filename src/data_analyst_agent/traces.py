@@ -80,6 +80,9 @@ def _close(source: str, question: str, steps: Sequence[dict[str, object]]) -> Ru
         elif kind == "warnings":
             found = step["warnings"]
             warnings = tuple(str(w["code"]) for w in found)  # type: ignore[attr-defined]
+        elif kind == "answer_check":
+            found = step["warnings"]
+            warnings += tuple(str(w["code"]) for w in found)  # type: ignore[attr-defined]
         elif kind == "answer":
             outcome = "answered"
         elif kind == "failed":

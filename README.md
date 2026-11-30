@@ -90,6 +90,15 @@ took. With `--price-in` and `--price-out` (USD per million tokens) it also gives
 per question and the cost per correct answer, which is the figure that compares two
 models fairly: a wrong answer costs as much as a right one.
 
+The last step, where the model turns rows into a sentence, is checked too. Every numeral
+in the answer must be a value in the result (exactly, rounded to the precision written,
+or a fraction written as a percentage), the row count, or a number from the question.
+Anything else is flagged on the answer as `unsupported_number` and recorded in the
+trace: "10 cases, up from 8 last year (25% more)" over a result that holds only the 10
+is flagged for 8 and 25%. The check is on transcription, not reasoning, so a total the
+model added up correctly is flagged as well; the remedy is to ask the query for it.
+The answer text is never changed.
+
 A score says how many answers were right. `analyst trace` reads the JSONL traces of a
 run back and says what happened on the way, without running anything:
 

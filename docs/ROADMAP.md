@@ -15,6 +15,8 @@ release and a changelog entry.
   results for a real model are still open.
 - [ ] **M3 (Dec 3 to 12): grounded answers.** Reading dbt docs and metric layers, result
   checks and query repair, charts, answers that cite their SQL, and an MCP server.
+  Done so far: dbt docs, result checks, query repair, and a check that every number in
+  an answer comes from the result (Nov 30).
 - [ ] **M4 (Dec 13 to 22): more warehouses and operations.** BigQuery and Postgres
   connectors, cost budgets per warehouse, structured logs and traces, an interactive web
   view of runs.

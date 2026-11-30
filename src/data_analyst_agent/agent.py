@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from data_analyst_agent.citations import unsupported_numbers
 from data_analyst_agent.grounding import DbtDocs
 from data_analyst_agent.guardrails import GuardrailError, Policy, check
 from data_analyst_agent.providers import Message, Provider, ProviderError
@@ -122,6 +123,15 @@ class Trace:
             }
         )
 
+    def answer_check(self, attempt: int, found: list[ResultWarning]) -> None:
+        self._write(
+            {
+                "step": "answer_check",
+                "attempt": attempt,
+                "warnings": [{"code": w.code, "message": w.message} for w in found],
+            }
+        )
+
     def answer(self, text: str) -> None:
         self._write({"step": "answer", "answer": text})
 
@@ -212,6 +222,18 @@ def ask(
             raise AgentError(f"model could not be reached: {err}") from err
         trace.model_reply("answer", answer_text)
         trace.answer(answer_text)
+        untraced = unsupported_numbers(answer_text, result, question)
+        if untraced:
+            # Raised after the answer is written, so it is traced on its own and does not
+            # change what the model was told about the result.
+            flag = ResultWarning(
+                "unsupported_number",
+                "the answer states "
+                + ", ".join(untraced)
+                + ", which the query result does not contain; treat as unverified",
+            )
+            trace.answer_check(attempt, [flag])
+            warnings = [*warnings, flag]
         return AgentResult(question, checked.sql, result, answer_text, attempt, tuple(warnings))
 
     trace.failed(last_reason)

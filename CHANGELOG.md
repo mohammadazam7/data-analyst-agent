@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Answer check: numerals in an answer that are not in the query result, its row count
+  or the question are flagged as `unsupported_number`, traced, and printed by
+  `analyst ask`.
 - `analyst trace`: reads run traces back and reports answers, repairs, refusals, query
   errors and result warnings per question and in total.
 - `analyst bench` records model calls and tokens per question and reports the median
