@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             print()
             print(result.sql)
             for warning in result.warnings:
-                if warning.code == "unsupported_number":
+                if warning.code in ("unsupported_number", "answer_rewritten"):
                     print(f"\nnote: {warning.message}")
             return 0
         if args.command == "trace":
