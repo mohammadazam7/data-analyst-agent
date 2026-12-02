@@ -320,3 +320,38 @@ def test_bench_command_needs_both_prices_or_neither(
     assert cli.main([*base, "--price-in", "3"]) != 0
     assert "both --price-in and --price-out" in capsys.readouterr().err
     assert cli.main([*base, "--price-in", "3", "--price-out", "15"]) == 0
+
+
+class _Embellishing:
+    """Writes the gold query, then an answer that invents a figure for one question."""
+
+    def __init__(self, suite: Suite, invent_for: str) -> None:
+        self._inner = GoldProvider(suite)
+        self._invent_for = invent_for
+        self._last = ""
+
+    def complete(self, messages: object) -> str:
+        reply = self._inner.complete(messages)  # type: ignore[arg-type]
+        if reply.startswith("```sql"):
+            self._last = next(m["content"] for m in messages if m["role"] == "user")  # type: ignore[attr-defined]
+            return reply
+        return "Up 987654 on last year." if self._last == self._invent_for else reply
+
+
+def test_a_correct_query_with_an_invented_figure_in_the_answer_is_counted(
+    warehouse_file: Path, small_suite: Path, tmp_path: Path
+) -> None:
+    suite = load_suite(small_suite)
+    warehouse = DuckDBWarehouse(warehouse_file, suite.schemas)
+    first = suite.questions[0]
+    result = run_suite(suite, _Embellishing(suite, first.question), warehouse, tmp_path)
+    # The rows are right, so execution accuracy does not notice.
+    assert result.accuracy == 1.0
+    assert [r.answer_flags for r in result.results] == [("unsupported_number",), (), ()]
+    text = format_results(result, model="embellishing", hardware="2 vCPUs")
+    assert (
+        f"Answers stating a number the query result does not contain: 1 of 3 ({first.id})." in text
+    )
+    (tmp_path / "clean").mkdir()
+    clean = run_suite(suite, GoldProvider(suite), warehouse, tmp_path / "clean")
+    assert "does not contain: 0 of 3." in format_results(clean, model="gold", hardware="2 vCPUs")

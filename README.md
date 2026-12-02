@@ -97,7 +97,9 @@ Anything else is flagged on the answer as `unsupported_number` and recorded in t
 trace: "10 cases, up from 8 last year (25% more)" over a result that holds only the 10
 is flagged for 8 and 25%. The check is on transcription, not reasoning, so a total the
 model added up correctly is flagged as well; the remedy is to ask the query for it.
-The answer text is never changed.
+The answer text is never changed. `analyst bench` counts these per suite, next to execution
+accuracy, because accuracy grades the rows a query returned and cannot see a figure
+invented in the sentence written from them.
 
 A score says how many answers were right. `analyst trace` reads the JSONL traces of a
 run back and says what happened on the way, without running anything:

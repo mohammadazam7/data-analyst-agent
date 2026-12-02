@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst bench` reports how many answers stated a number the query result does not
+  contain, which execution accuracy cannot see.
 - Answer check: numerals in an answer that are not in the query result, its row count
   or the question are flagged as `unsupported_number`, traced, and printed by
   `analyst ask`.

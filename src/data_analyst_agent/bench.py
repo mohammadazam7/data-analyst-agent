@@ -118,6 +118,7 @@ class QuestionResult:
     model_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    answer_flags: tuple[str, ...] = ()  # warning codes raised on the written answer
 
 
 @dataclass(frozen=True)
@@ -251,6 +252,7 @@ def run_suite(
                 spent.calls,
                 spent.input_tokens,
                 spent.output_tokens,
+                tuple(w.code for w in answer.warnings if w.code == "unsupported_number"),
             )
         )
     return SuiteResult(suite.name, tuple(results))
@@ -290,6 +292,15 @@ def format_results(
         lines.append(
             f"Cost at {prices.input:g} USD in and {prices.output:g} USD out per million "
             f"tokens: {spent:.4f} USD, {per_correct}."
+        )
+    answered = [r for r in result.results if r.sql is not None]
+    flagged = [r.id for r in answered if "unsupported_number" in r.answer_flags]
+    if answered:
+        # Accuracy grades the rows the query returned. This grades the sentence written
+        # from them, which accuracy cannot see.
+        lines.append(
+            f"Answers stating a number the query result does not contain: {len(flagged)} of "
+            f"{len(answered)}" + (f" ({', '.join(flagged)})." if flagged else ".")
         )
     lines += ["", "| Tag | Correct |", "|---|---|"]
     lines += [f"| {tag} | {c} of {n} |" for tag, (c, n) in result.by_tag().items()]
