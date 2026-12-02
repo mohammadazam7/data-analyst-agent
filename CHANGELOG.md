@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A flagged answer is rewritten once from the query result alone. The rewrite is used
+  only if it passes the number check, and is marked `answer_rewritten`.
 - `analyst bench` reports how many answers stated a number the query result does not
   contain, which execution accuracy cannot see.
 - Answer check: numerals in an answer that are not in the query result, its row count

@@ -111,3 +111,67 @@ def test_the_agent_flags_an_answer_that_states_a_number_the_query_did_not_return
     (run,) = read(trace)
     assert run.outcome == "answered" and run.warnings == ("unsupported_number",)
     assert "unsupported_number (1)" in format_runs([run])
+
+
+def _cases(tmp_path):  # type: ignore[no-untyped-def]
+    import duckdb
+
+    from data_analyst_agent.guardrails import Policy
+    from data_analyst_agent.warehouse import DuckDBWarehouse
+
+    path = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute("create schema marts")
+    con.execute("create table marts.cases as select range as id from range(10)")
+    con.close()
+    return DuckDBWarehouse(path, ["marts"]), Policy.for_schemas(["marts"], max_rows=500)
+
+
+COUNT = "```sql\nselect count(*) n from marts.cases\n```"
+INVENTED = "There are 10 cases, up from 8 last year (25% more)."
+
+
+def test_a_flagged_answer_is_rewritten_once_and_the_rewrite_is_checked(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from data_analyst_agent.agent import ask
+    from data_analyst_agent.providers import ScriptedProvider
+    from data_analyst_agent.traces import read
+
+    warehouse, policy = _cases(tmp_path)
+    provider = ScriptedProvider([COUNT, INVENTED, "There are 10 cases."])
+    result = ask("how many?", provider, warehouse, policy, tmp_path / "t.jsonl")
+    warehouse.close()
+    assert result.answer == "There are 10 cases."
+    assert [w.code for w in result.warnings] == ["answer_rewritten"]
+    assert "8, 25%" in result.warnings[0].message
+    # The model was told exactly what was wrong and shown its own first answer.
+    sent = provider.calls[-1]
+    assert sent[-2] == {"role": "assistant", "content": INVENTED}
+    assert sent[-1]["content"].startswith("Your answer states 8, 25%, which the query result")
+    (run,) = read(tmp_path / "t.jsonl")
+    assert run.outcome == "answered" and run.warnings == ("answer_rewritten",)
+    text = (tmp_path / "t.jsonl").read_text()
+    assert text.count('"step": "answer"') == 2 and '"answer_rewrite"' in text
+
+
+def test_a_rewrite_that_still_invents_leaves_the_first_answer_flagged(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from data_analyst_agent.agent import ask
+    from data_analyst_agent.providers import ScriptedProvider
+
+    warehouse, policy = _cases(tmp_path)
+    for second in ("There are 10 cases, up from 9.", "   "):
+        provider = ScriptedProvider([COUNT, INVENTED, second])
+        result = ask("how many?", provider, warehouse, policy, tmp_path / "t.jsonl")
+        assert result.answer == INVENTED
+        assert [w.code for w in result.warnings] == ["unsupported_number"]
+    warehouse.close()
+
+
+def test_a_clean_answer_costs_no_extra_model_call(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from data_analyst_agent.agent import ask
+    from data_analyst_agent.providers import ScriptedProvider
+
+    warehouse, policy = _cases(tmp_path)
+    provider = ScriptedProvider([COUNT, "There are 10 cases."])
+    result = ask("how many?", provider, warehouse, policy, tmp_path / "t.jsonl")
+    warehouse.close()
+    assert result.warnings == () and len(provider.calls) == 2

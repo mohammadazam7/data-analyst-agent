@@ -97,7 +97,11 @@ Anything else is flagged on the answer as `unsupported_number` and recorded in t
 trace: "10 cases, up from 8 last year (25% more)" over a result that holds only the 10
 is flagged for 8 and 25%. The check is on transcription, not reasoning, so a total the
 model added up correctly is flagged as well; the remedy is to ask the query for it.
-The answer text is never changed. `analyst bench` counts these per suite, next to execution
+A flagged answer gets one rewrite: the model is shown its own answer and the
+numbers that could not be traced, and asked to answer again using only what the query
+returned. The rewrite replaces the answer only if it passes the same check, and the
+answer is then marked `answer_rewritten`; otherwise the first answer stands, flagged.
+An answer that passes the first time costs no extra model call. `analyst bench` counts these per suite, next to execution
 accuracy, because accuracy grades the rows a query returned and cannot see a figure
 invented in the sentence written from them.
 

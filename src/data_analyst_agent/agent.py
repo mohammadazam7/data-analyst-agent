@@ -60,6 +60,14 @@ These checks flagged the result; say plainly in the answer if they make it doubt
 {items}"""
 
 
+REWRITE_PROMPT = (
+    "Your answer states {stated}, which the query result does not contain. Write the answer "
+    "again using only numbers that appear in the result. Do not add, subtract, divide or "
+    "estimate. If the question needs a number the result does not have, say that the query "
+    "did not return it."
+)
+
+
 class AgentError(RuntimeError):
     """No usable query was produced within the repair budget."""
 
@@ -224,14 +232,35 @@ def ask(
         trace.answer(answer_text)
         untraced = unsupported_numbers(answer_text, result, question)
         if untraced:
-            # Raised after the answer is written, so it is traced on its own and does not
-            # change what the model was told about the result.
+            stated = ", ".join(untraced)
             flag = ResultWarning(
                 "unsupported_number",
-                "the answer states "
-                + ", ".join(untraced)
-                + ", which the query result does not contain; treat as unverified",
+                f"the answer states {stated}, which the query result does not contain; "
+                "treat as unverified",
             )
+            # One chance to say it again with only what the query returned. The rewrite
+            # is used only if it passes the same check; otherwise the first answer
+            # stands, flagged, because an unchecked second guess is not an improvement.
+            try:
+                rewritten = provider.complete(
+                    [
+                        *answer_messages,
+                        {"role": "assistant", "content": answer_text},
+                        {"role": "user", "content": REWRITE_PROMPT.format(stated=stated)},
+                    ]
+                )
+            except ProviderError:
+                rewritten = None
+            if rewritten is not None:
+                trace.model_reply("answer_rewrite", rewritten)
+                if rewritten.strip() and not unsupported_numbers(rewritten, result, question):
+                    flag = ResultWarning(
+                        "answer_rewritten",
+                        f"the first answer stated {stated}, which the query result does not "
+                        "contain; it was rewritten without them",
+                    )
+                    answer_text = rewritten
+                    trace.answer(answer_text)
             trace.answer_check(attempt, [flag])
             warnings = [*warnings, flag]
         return AgentResult(question, checked.sql, result, answer_text, attempt, tuple(warnings))

@@ -331,6 +331,8 @@ class _Embellishing:
         self._last = ""
 
     def complete(self, messages: object) -> str:
+        if messages[-1]["content"].startswith("Your answer states"):  # type: ignore[index]
+            return "Still up 987654 on last year."  # asked to rewrite, it invents again
         reply = self._inner.complete(messages)  # type: ignore[arg-type]
         if reply.startswith("```sql"):
             self._last = next(m["content"] for m in messages if m["role"] == "user")  # type: ignore[attr-defined]

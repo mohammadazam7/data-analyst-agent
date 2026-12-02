@@ -252,7 +252,11 @@ def run_suite(
                 spent.calls,
                 spent.input_tokens,
                 spent.output_tokens,
-                tuple(w.code for w in answer.warnings if w.code == "unsupported_number"),
+                tuple(
+                    w.code
+                    for w in answer.warnings
+                    if w.code in ("unsupported_number", "answer_rewritten")
+                ),
             )
         )
     return SuiteResult(suite.name, tuple(results))
@@ -301,6 +305,12 @@ def format_results(
         lines.append(
             f"Answers stating a number the query result does not contain: {len(flagged)} of "
             f"{len(answered)}" + (f" ({', '.join(flagged)})." if flagged else ".")
+        )
+    rewritten = [r.id for r in answered if "answer_rewritten" in r.answer_flags]
+    if rewritten:
+        lines.append(
+            f"Answers rewritten after first stating such a number: {len(rewritten)} "
+            f"({', '.join(rewritten)})."
         )
     lines += ["", "| Tag | Correct |", "|---|---|"]
     lines += [f"| {tag} | {c} of {n} |" for tag, (c, n) in result.by_tag().items()]
