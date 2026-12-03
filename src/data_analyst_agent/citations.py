@@ -9,8 +9,10 @@ model's head, a number remembered from somewhere else.
 trace. A number is supported when it is
 
 - a value in the result, exactly or rounded to the precision the answer wrote
-  (``1,234.5`` supports "1,235" and "1.2 thousand" does not count: scaled units are not
-  followed);
+  (``1,234.5`` supports "1,235");
+- a value in the result written with a scale word or suffix: ``98,765.43`` supports
+  "98.8 thousand" and "98.8k", and ``2,400,000`` supports "2.4 million" and "2.4M".
+  The scale has to be stated: a bare "98.8" is not accepted for 98,765;
 - a fraction in the result written as a percentage (``0.153`` supports "15.3%");
 - the number of rows in the result;
 - a number the question itself contained ("top 5", "since 2024").
@@ -80,6 +82,34 @@ def _cells(result: Result, shown: int) -> list[Decimal]:
     return cells
 
 
+# A scale after a numeral: a word after a space, or a suffix attached to the digits.
+_SCALE = re.compile(r"\s?(thousand|million|billion)\b|(k|m|bn)\b", re.IGNORECASE)
+_SCALES = {
+    "thousand": Decimal(1000),
+    "k": Decimal(1000),
+    "million": Decimal(10**6),
+    "m": Decimal(10**6),
+    "billion": Decimal(10**9),
+    "bn": Decimal(10**9),
+}
+
+
+def _scaled(answer: str) -> list[tuple[str, Decimal | None]]:
+    """Each numeral in ``answer`` with the scale stated right after it, if any. The
+    numeral is returned with its scale attached ("98.8 thousand") so that a report
+    names what the answer actually said."""
+    found: list[tuple[str, Decimal | None]] = []
+    for match in _NUMBER.finditer(answer):
+        numeral = match.group(0)
+        scale = None if numeral.endswith("%") else _SCALE.match(answer, match.end())
+        if scale is None:
+            found.append((numeral, None))
+        else:
+            unit = (scale.group(1) or scale.group(2)).lower()
+            found.append((numeral + scale.group(0), _SCALES[unit]))
+    return found
+
+
 def unsupported_numbers(
     answer: str, result: Result, question: str = "", shown: int = 20
 ) -> list[str]:
@@ -91,11 +121,18 @@ def unsupported_numbers(
     allowed = {_parse(n)[0] for n in _numerals(question)}
     allowed.add(Decimal(len(result.rows)))
     missing: list[str] = []
-    for numeral in _numerals(answer):
-        written, places = _parse(numeral)
+    for numeral, scale in _scaled(answer):
+        written, places = _parse(numeral.split()[0].rstrip("kKmMbBnN") if scale else numeral)
+        candidates = [written, -written] if written >= 0 else [written]
+        if scale is not None:
+            # Only the scaled reading counts: "98.8 thousand" is a claim about 98,800.
+            found = any(_matches(c, places, cell / scale) for c in candidates for cell in cells)
+            found = found or written * scale in allowed
+            if not found and numeral not in missing:
+                missing.append(numeral)
+            continue
         if written in allowed or abs(written) in allowed:
             continue
-        candidates = [written, -written] if written >= 0 else [written]
         found = any(_matches(c, places, cell) for c in candidates for cell in cells)
         if not found and numeral.endswith("%"):
             found = any(_matches(c, places, cell * 100) for c in candidates for cell in cells)

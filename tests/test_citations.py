@@ -26,7 +26,8 @@ def test_rounding_to_the_precision_written_is_supported() -> None:
     assert unsupported_numbers("Revenue was about 98,765.43.", RESULT) == []
     # Rounded to the wrong value, or to a different scale, is not.
     assert unsupported_numbers("Revenue was 98,766.", RESULT) == ["98,766"]
-    assert unsupported_numbers("Revenue was 98.8 thousand.", RESULT) == ["98.8"]
+    # A different scale is only accepted when the answer states it.
+    assert unsupported_numbers("Revenue was 98.8.", RESULT) == ["98.8"]
 
 
 def test_a_fraction_may_be_written_as_a_percentage() -> None:
@@ -175,3 +176,28 @@ def test_a_clean_answer_costs_no_extra_model_call(tmp_path) -> None:  # type: ig
     result = ask("how many?", provider, warehouse, policy, tmp_path / "t.jsonl")
     warehouse.close()
     assert result.warnings == () and len(provider.calls) == 2
+
+
+def test_a_stated_scale_is_followed() -> None:
+    big = Result(("revenue", "users"), ((2_400_000, 98_765.43), (3_100_000_000, 1_204)), False)
+    for answer in (
+        "Revenue was 2.4 million from 98.8 thousand users.",
+        "Revenue was 2.4M from 98.8k users.",
+        "Revenue was 2.4m from 99K users.",
+        "The second row is 3.1 billion, or 3.1bn, from 1.2 thousand users.",
+    ):
+        assert unsupported_numbers(answer, big) == [], answer
+    # The scale is part of the claim: the wrong one is reported, with its unit.
+    assert unsupported_numbers("Revenue was 2.4 billion.", big) == ["2.4 billion"]
+    assert unsupported_numbers("Revenue was 2.5 million.", big) == ["2.5 million"]
+    assert unsupported_numbers("About 98.8M users.", big) == ["98.8M"]
+    assert unsupported_numbers("It was 2.4 thousand, then 2.4 thousand again.", big) == [
+        "2.4 thousand"
+    ]
+
+
+def test_letters_after_a_number_that_are_not_a_scale_are_left_alone() -> None:
+    result = Result(("minutes", "meters"), ((5, 12),), False)
+    assert unsupported_numbers("It took 5 minutes over 12 meters.", result) == []
+    assert unsupported_numbers("It took 5 mins and 12 km.", result) == []
+    assert unsupported_numbers("15.3% of 1,204 orders.", RESULT) == []
