@@ -92,7 +92,8 @@ models fairly: a wrong answer costs as much as a right one.
 
 The last step, where the model turns rows into a sentence, is checked too. Every numeral
 in the answer must be a value in the result (exactly, rounded to the precision written,
-or a fraction written as a percentage), the row count, or a number from the question.
+with a stated scale such as "98.8 thousand" or "2.4M", or a fraction written as a
+percentage), the row count, or a number from the question.
 Anything else is flagged on the answer as `unsupported_number` and recorded in the
 trace: "10 cases, up from 8 last year (25% more)" over a result that holds only the 10
 is flagged for 8 and 25%. The check is on transcription, not reasoning, so a total the
