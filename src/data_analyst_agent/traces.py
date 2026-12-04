@@ -172,3 +172,48 @@ def format_runs(runs: Sequence[Run], *, details: bool = True) -> str:
         if run.failure is not None:
             lines.append(f"  gave up: {_short(run.failure)}")
     return "\n".join(lines)
+
+
+def to_json(runs: Sequence[Run]) -> str:
+    """The runs as one JSON document: totals, then one object per question.
+
+    The text summary is for a person; this is for a dashboard or a CI step that fails
+    when the share of repaired answers grows.
+    """
+    answered = [r for r in runs if r.outcome == "answered"]
+    totals = {
+        "questions": len(runs),
+        "answered": len(answered),
+        "answered_first_try": sum(not r.setbacks for r in answered),
+        "repaired": sum(r.repaired for r in runs),
+        "failed": sum(r.outcome == "failed" for r in runs),
+        "unfinished": sum(r.outcome == "unfinished" for r in runs),
+        "queries": sum(r.attempts for r in runs),
+        "refused": sum(s.kind == "refused" for r in runs for s in r.setbacks),
+        "query_errors": sum(s.kind == "query_error" for r in runs for s in r.setbacks),
+        "warnings": dict(sorted(Counter(c for r in answered for c in r.warnings).items())),
+    }
+    return json.dumps(
+        {
+            "totals": totals,
+            "runs": [
+                {
+                    "source": r.source,
+                    "question": r.question,
+                    "outcome": r.outcome,
+                    "attempts": r.attempts,
+                    "sql": r.sql,
+                    "rows": r.rows,
+                    "truncated": r.truncated,
+                    "setbacks": [
+                        {"attempt": s.attempt, "kind": s.kind, "reason": s.reason}
+                        for s in r.setbacks
+                    ],
+                    "warnings": list(r.warnings),
+                    "failure": r.failure,
+                }
+                for r in runs
+            ],
+        },
+        indent=2,
+    )
