@@ -58,6 +58,7 @@ analyst ask "What was SLA attainment by tier last month?" \
 analyst bench benchmarks/support-bi/questions.toml \
   --warehouse duckdb:///support.duckdb                     # works today
 analyst trace .analyst/traces              # works today: what each run cost on the way
+analyst trace .analyst/traces --json       # the same as JSON, for a dashboard or a CI check
 analyst mcp                                # planned, M3: serve the agent to other agents
 ```
 

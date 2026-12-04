@@ -129,3 +129,32 @@ def test_the_command_prints_the_summary(traces: Path, capsys: pytest.CaptureFixt
     assert len(capsys.readouterr().out.splitlines()) == 5
     assert main(["trace", str(traces / "nothing")]) == 1
     assert "analyst: no trace at" in capsys.readouterr().err
+
+
+def test_the_runs_as_json_match_the_text_summary(
+    traces: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from data_analyst_agent.traces import to_json
+
+    document = json.loads(to_json(read(traces)))
+    assert document["totals"] == {
+        "questions": 4,
+        "answered": 3,
+        "answered_first_try": 2,
+        "repaired": 1,
+        "failed": 1,
+        "unfinished": 0,
+        "queries": 7,
+        "refused": 4,
+        "query_errors": 0,
+        "warnings": {"empty": 1},
+    }
+    first = document["runs"][1]
+    assert first["question"] == "how many cases, second try?"
+    assert [s["kind"] for s in first["setbacks"]] == ["refused"]
+    assert first["sql"] == "select count(*) n from marts.cases"
+    assert document["runs"][3]["failure"] is not None
+    assert main(["trace", str(traces), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == document
