@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst trace NEW --against OLD`: which questions got better or worse between two
+  runs, worse first.
 - `analyst trace --json`: the totals and every run as one JSON document.
 - The answer check follows a stated scale: "98.8 thousand", "98.8k" and "2.4M" are
   traced to the result, and a wrong scale is reported with its unit.

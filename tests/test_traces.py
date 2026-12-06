@@ -7,7 +7,7 @@ from data_analyst_agent.agent import AgentError, ask
 from data_analyst_agent.cli import main
 from data_analyst_agent.guardrails import Policy
 from data_analyst_agent.providers import ScriptedProvider
-from data_analyst_agent.traces import TraceError, format_runs, read
+from data_analyst_agent.traces import Run, TraceError, format_runs, read
 from data_analyst_agent.warehouse import DuckDBWarehouse
 
 
@@ -158,3 +158,35 @@ def test_the_runs_as_json_match_the_text_summary(
     assert document["runs"][3]["failure"] is not None
     assert main(["trace", str(traces), "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == document
+
+
+def _run(question: str, outcome: str, setbacks: int = 0) -> Run:
+    from data_analyst_agent.traces import Setback
+
+    lost = tuple(Setback(i + 1, "refused", "raw schema") for i in range(setbacks))
+    return Run("t.jsonl", question, outcome, setbacks + 1, None, None, False, lost, (), None)
+
+
+def test_compare_lists_changed_questions_worse_first() -> None:
+    from data_analyst_agent.traces import compare
+
+    before = [_run("a", "answered"), _run("b", "failed"), _run("c", "answered", 1)]
+    before += [_run("d", "answered"), _run("gone", "answered")]
+    after = [_run("a", "answered", 1), _run("b", "answered"), _run("c", "answered")]
+    after += [_run("d", "answered"), _run("new", "failed")]
+    assert compare(before, after).splitlines() == [
+        "4 questions in both: 1 unchanged, 2 better, 1 worse",
+        "  worse   first try -> repaired: a",
+        "  better  repaired -> first try: c",
+        "  better  failed -> first try: b",
+        "1 questions only in the first set, 1 only in the second",
+    ]
+    with pytest.raises(TraceError, match="at least one run"):
+        compare([], after)
+
+
+def test_the_command_compares_against_earlier_traces(
+    traces: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["trace", str(traces), "--against", str(traces)]) == 0
+    assert capsys.readouterr().out.startswith("4 questions in both: 4 unchanged, 0 better, 0 worse")

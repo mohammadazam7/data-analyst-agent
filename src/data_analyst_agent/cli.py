@@ -31,6 +31,7 @@ from data_analyst_agent.providers import (
     config_from_env,
 )
 from data_analyst_agent.traces import TraceError, format_runs
+from data_analyst_agent.traces import compare as compare_traces
 from data_analyst_agent.traces import read as read_traces
 from data_analyst_agent.traces import to_json as traces_json
 from data_analyst_agent.warehouse import DuckDBWarehouse
@@ -86,6 +87,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--totals", action="store_true", help="print the totals only, not one block per question"
     )
     trace_parser.add_argument("--json", action="store_true", help="print the runs as JSON")
+    trace_parser.add_argument(
+        "--against",
+        type=Path,
+        metavar="EARLIER",
+        help="compare with earlier traces of the same questions and list what changed",
+    )
 
     bench_parser = sub.add_parser("bench", help="score the agent on a question suite")
     bench_parser.add_argument(
@@ -186,7 +193,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "trace":
             runs = read_traces(args.path)
-            print(traces_json(runs) if args.json else format_runs(runs, details=not args.totals))
+            if args.against is not None:
+                print(compare_traces(read_traces(args.against), runs))
+            else:
+                print(
+                    traces_json(runs) if args.json else format_runs(runs, details=not args.totals)
+                )
             return 0
         if args.command == "bench":
             if args.gold:

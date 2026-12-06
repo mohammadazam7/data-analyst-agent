@@ -217,3 +217,45 @@ def to_json(runs: Sequence[Run]) -> str:
         },
         indent=2,
     )
+
+
+def _state(run: Run) -> str:
+    if run.outcome != "answered":
+        return run.outcome
+    return "repaired" if run.setbacks else "first try"
+
+
+def compare(before: Sequence[Run], after: Sequence[Run]) -> str:
+    """What changed between two sets of runs of the same questions.
+
+    Runs are matched by question text; when a question was asked more than once in a
+    set, its last run counts. Each question is in one of four states (answered on the
+    first try, answered after a repair, failed, unfinished), and only questions whose
+    state changed are listed, worse ones first, so a prompt or model change that fixes
+    three questions and breaks one shows the broken one at the top. Questions in only
+    one of the sets are counted at the end.
+    """
+    if not before or not after:
+        raise TraceError("both sets need at least one run to compare")
+    rank = {"first try": 0, "repaired": 1, "unfinished": 2, "failed": 3}
+    old = {r.question: r for r in before}
+    new = {r.question: r for r in after}
+    shared = [q for q in new if q in old]
+    changes = []
+    for question in shared:
+        was, now = _state(old[question]), _state(new[question])
+        if was != now:
+            changes.append((rank[now] - rank[was], was, now, question))
+    worse = sum(delta > 0 for delta, *_ in changes)
+    lines = [
+        f"{len(shared)} questions in both: {len(shared) - len(changes)} unchanged, "
+        f"{len(changes) - worse} better, {worse} worse"
+    ]
+    for delta, was, now, question in sorted(changes, key=lambda c: (-c[0], c[3])):
+        label = "worse " if delta > 0 else "better"
+        lines.append(f"  {label}  {was} -> {now}: {_short(question)}")
+    gone = sum(q not in new for q in old)
+    added = sum(q not in old for q in new)
+    if gone or added:
+        lines.append(f"{gone} questions only in the first set, {added} only in the second")
+    return "\n".join(lines)
