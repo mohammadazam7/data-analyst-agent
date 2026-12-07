@@ -59,6 +59,7 @@ analyst bench benchmarks/support-bi/questions.toml \
   --warehouse duckdb:///support.duckdb                     # works today
 analyst trace .analyst/traces              # works today: what each run cost on the way
 analyst trace .analyst/traces --json       # the same as JSON, for a dashboard or a CI check
+analyst trace new/ --against old/          # which questions got better or worse
 analyst mcp                                # planned, M3: serve the agent to other agents
 ```
 
@@ -130,6 +131,21 @@ answered: cases in the north?
 with one block per question: each lost query and why, the query the answer was written
 from, and any warning raised on its result. This example is four scripted runs from the
 tests, not a model's results.
+
+`analyst trace NEW --against OLD` compares two runs of the same questions, matched by
+question text, after a prompt or model change. Each question is answered on the first
+try, answered after a repair, failed or unfinished, and only the ones whose state moved
+are listed, worse first:
+
+```text
+4 questions in both: 1 unchanged, 2 better, 1 worse
+  worse   first try -> repaired: a
+  better  repaired -> first try: c
+  better  failed -> first try: b
+1 questions only in the first set, 1 only in the second
+```
+
+This is the output of a test on made-up runs.
 
 The gold run scores 12 of 12 on each suite's warehouse, which checks the suites and
 the harness, not any model. No model has been scored yet; results
