@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst trace NEW --against OLD --fail-on-worse`: exit status 1 when any question got
+  worse, for a CI check.
 - `analyst trace NEW --against OLD`: which questions got better or worse between two
   runs, worse first.
 - `analyst trace --json`: the totals and every run as one JSON document.

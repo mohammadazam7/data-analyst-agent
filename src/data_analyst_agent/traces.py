@@ -226,7 +226,13 @@ def _state(run: Run) -> str:
 
 
 def compare(before: Sequence[Run], after: Sequence[Run]) -> str:
-    """What changed between two sets of runs of the same questions.
+    """The comparison as text; see ``comparison``."""
+    return comparison(before, after)[0]
+
+
+def comparison(before: Sequence[Run], after: Sequence[Run]) -> tuple[str, int]:
+    """What changed between two sets of runs of the same questions, and how many
+    questions got worse.
 
     Runs are matched by question text; when a question was asked more than once in a
     set, its last run counts. Each question is in one of four states (answered on the
@@ -258,4 +264,4 @@ def compare(before: Sequence[Run], after: Sequence[Run]) -> str:
     added = sum(q not in old for q in new)
     if gone or added:
         lines.append(f"{gone} questions only in the first set, {added} only in the second")
-    return "\n".join(lines)
+    return "\n".join(lines), worse
