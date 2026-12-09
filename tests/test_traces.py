@@ -190,3 +190,15 @@ def test_the_command_compares_against_earlier_traces(
 ) -> None:
     assert main(["trace", str(traces), "--against", str(traces)]) == 0
     assert capsys.readouterr().out.startswith("4 questions in both: 4 unchanged, 0 better, 0 worse")
+
+
+def test_fail_on_worse_gates_a_ci_check(traces: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from data_analyst_agent.traces import comparison
+
+    before = [_run("a", "answered"), _run("b", "answered")]
+    assert comparison(before, [_run("a", "failed"), _run("b", "answered")])[1] == 1
+    assert comparison(before, before)[1] == 0
+    same = ["trace", str(traces), "--against", str(traces), "--fail-on-worse"]
+    assert main(same) == 0
+    assert main(["trace", str(traces), "--fail-on-worse"]) == 2
+    assert "needs --against" in capsys.readouterr().err

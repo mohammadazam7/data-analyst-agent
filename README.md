@@ -147,6 +147,9 @@ are listed, worse first:
 
 This is the output of a test on made-up runs.
 
+Add `--fail-on-worse` and the command exits with status 1 when any question got worse,
+so a CI job that reruns the benchmark after a prompt change can block the merge.
+
 The gold run scores 12 of 12 on each suite's warehouse, which checks the suites and
 the harness, not any model. No model has been scored yet; results
 will be reported by model, with latency per question, once they have been measured.
