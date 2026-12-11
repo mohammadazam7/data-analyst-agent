@@ -265,3 +265,43 @@ def comparison(before: Sequence[Run], after: Sequence[Run]) -> tuple[str, int]:
     if gone or added:
         lines.append(f"{gone} questions only in the first set, {added} only in the second")
     return "\n".join(lines), worse
+
+
+def comparison_json(before: Sequence[Run], after: Sequence[Run]) -> str:
+    """The same comparison as JSON: counts, then one entry per changed question with
+    its state in each set, worse ones first, for a dashboard or a CI check."""
+    if not before or not after:
+        raise TraceError("both sets need at least one run to compare")
+    rank = {"first try": 0, "repaired": 1, "unfinished": 2, "failed": 3}
+    old = {r.question: r for r in before}
+    new = {r.question: r for r in after}
+    shared = [q for q in new if q in old]
+    changes = []
+    for question in shared:
+        was, now = _state(old[question]), _state(new[question])
+        if was != now:
+            changes.append(
+                {
+                    "question": question,
+                    "before": was,
+                    "after": now,
+                    "direction": "worse" if rank[now] > rank[was] else "better",
+                    "_delta": rank[now] - rank[was],
+                }
+            )
+    changes.sort(key=lambda c: (-int(c["_delta"]), str(c["question"])))
+    for change in changes:
+        del change["_delta"]
+    worse = sum(c["direction"] == "worse" for c in changes)
+    return json.dumps(
+        {
+            "in_both": len(shared),
+            "unchanged": len(shared) - len(changes),
+            "better": len(changes) - worse,
+            "worse": worse,
+            "only_before": sum(q not in new for q in old),
+            "only_after": sum(q not in old for q in new),
+            "changes": changes,
+        },
+        indent=2,
+    )

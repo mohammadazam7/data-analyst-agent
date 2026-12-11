@@ -149,6 +149,8 @@ This is the output of a test on made-up runs.
 
 Add `--fail-on-worse` and the command exits with status 1 when any question got worse,
 so a CI job that reruns the benchmark after a prompt change can block the merge.
+With `--json` the comparison comes out as counts plus one entry per changed question
+(its state before and after, and whether it got better or worse), for a dashboard.
 
 The gold run scores 12 of 12 on each suite's warehouse, which checks the suites and
 the harness, not any model. No model has been scored yet; results

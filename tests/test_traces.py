@@ -202,3 +202,20 @@ def test_fail_on_worse_gates_a_ci_check(traces: Path, capsys: pytest.CaptureFixt
     assert main(same) == 0
     assert main(["trace", str(traces), "--fail-on-worse"]) == 2
     assert "needs --against" in capsys.readouterr().err
+
+
+def test_the_comparison_as_json(traces: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+
+    from data_analyst_agent.traces import comparison_json
+
+    before = [_run("a", "answered"), _run("b", "failed"), _run("gone", "answered")]
+    after = [_run("a", "answered", 1), _run("b", "answered")]
+    data = json.loads(comparison_json(before, after))
+    assert (data["in_both"], data["better"], data["worse"], data["only_before"]) == (2, 1, 1, 1)
+    assert [(c["question"], c["direction"]) for c in data["changes"]] == [
+        ("a", "worse"),
+        ("b", "better"),
+    ]
+    assert main(["trace", str(traces), "--against", str(traces), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["changes"] == []
