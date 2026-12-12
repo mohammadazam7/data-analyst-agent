@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst trace --outcome answered|repaired|failed|unfinished`: show only those runs.
 - `analyst trace NEW --against OLD --fail-on-worse`: exit status 1 when any question got
   worse, for a CI check.
 - `analyst trace NEW --against OLD`: which questions got better or worse between two

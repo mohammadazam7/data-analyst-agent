@@ -88,6 +88,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     trace_parser.add_argument("--json", action="store_true", help="print the runs as JSON")
     trace_parser.add_argument(
+        "--outcome",
+        choices=["answered", "repaired", "failed", "unfinished"],
+        help="show only runs with this outcome; repaired means answered after a setback",
+    )
+    trace_parser.add_argument(
         "--against",
         type=Path,
         metavar="EARLIER",
@@ -198,6 +203,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "trace":
             runs = read_traces(args.path)
+            if args.outcome is not None and args.against is None:
+                runs = [
+                    r
+                    for r in runs
+                    if (r.repaired if args.outcome == "repaired" else r.outcome == args.outcome)
+                ]
+                if not runs:
+                    print(f"no {args.outcome} runs in {args.path}")
+                    return 0
             if args.against is not None:
                 text, worse = compare_traces(read_traces(args.against), runs)
                 print(text)
