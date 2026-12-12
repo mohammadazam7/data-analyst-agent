@@ -30,7 +30,7 @@ from data_analyst_agent.providers import (
     ProviderError,
     config_from_env,
 )
-from data_analyst_agent.traces import TraceError, format_runs
+from data_analyst_agent.traces import TraceError, comparison_json, format_runs
 from data_analyst_agent.traces import comparison as compare_traces
 from data_analyst_agent.traces import read as read_traces
 from data_analyst_agent.traces import to_json as traces_json
@@ -199,8 +199,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "trace":
             runs = read_traces(args.path)
             if args.against is not None:
-                text, worse = compare_traces(read_traces(args.against), runs)
-                print(text)
+                earlier = read_traces(args.against)
+                text, worse = compare_traces(earlier, runs)
+                print(comparison_json(earlier, runs) if args.json else text)
                 if args.fail_on_worse and worse:
                     return 1
             elif args.fail_on_worse:
