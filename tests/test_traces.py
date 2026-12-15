@@ -204,6 +204,21 @@ def test_fail_on_worse_gates_a_ci_check(traces: Path, capsys: pytest.CaptureFixt
     assert "needs --against" in capsys.readouterr().err
 
 
+def test_the_outcome_filter_keeps_only_matching_runs(
+    traces: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    assert main(["trace", str(traces), "--outcome", "failed", "--json"]) == 0
+    failed = json.loads(capsys.readouterr().out)
+    assert [r["outcome"] for r in failed["runs"]] == ["failed"]
+    assert failed["totals"]["questions"] == 1
+    assert main(["trace", str(traces), "--outcome", "repaired", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["totals"]["repaired"] == 1
+    assert main(["trace", str(traces), "--outcome", "unfinished"]) == 0
+    assert capsys.readouterr().out.startswith("no unfinished runs in ")
+
+
 def test_the_comparison_as_json(traces: Path, capsys: pytest.CaptureFixture[str]) -> None:
     import json
 
