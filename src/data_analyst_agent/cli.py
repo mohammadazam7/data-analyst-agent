@@ -30,7 +30,7 @@ from data_analyst_agent.providers import (
     ProviderError,
     config_from_env,
 )
-from data_analyst_agent.traces import TraceError, comparison_json, format_runs
+from data_analyst_agent.traces import Run, TraceError, comparison_json, format_runs
 from data_analyst_agent.traces import comparison as compare_traces
 from data_analyst_agent.traces import read as read_traces
 from data_analyst_agent.traces import to_json as traces_json
@@ -93,6 +93,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="show only runs with this outcome; repaired means answered after a setback",
     )
     trace_parser.add_argument(
+        "--question",
+        metavar="TEXT",
+        help="show only questions containing TEXT (case ignored); with --against, both sides",
+    )
+    trace_parser.add_argument(
         "--against",
         type=Path,
         metavar="EARLIER",
@@ -132,6 +137,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 MANIFEST_HELP = "a dbt target/manifest.json whose model and column descriptions go in the prompt"
+
+
+def _matching(runs: list[Run], text: str | None) -> list[Run]:
+    if text is None:
+        return runs
+    needle = text.casefold()
+    return [r for r in runs if needle in r.question.casefold()]
 
 
 def _docs(args: argparse.Namespace) -> DbtDocs | None:
@@ -202,7 +214,10 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"\nnote: {warning.message}")
             return 0
         if args.command == "trace":
-            runs = read_traces(args.path)
+            runs = _matching(read_traces(args.path), args.question)
+            if args.question is not None and not runs:
+                print(f"no runs in {args.path} ask about {args.question!r}")
+                return 0
             if args.outcome is not None and args.against is None:
                 runs = [
                     r
@@ -213,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"no {args.outcome} runs in {args.path}")
                     return 0
             if args.against is not None:
-                earlier = read_traces(args.against)
+                earlier = _matching(read_traces(args.against), args.question)
                 text, worse = compare_traces(earlier, runs)
                 print(comparison_json(earlier, runs) if args.json else text)
                 if args.fail_on_worse and worse:

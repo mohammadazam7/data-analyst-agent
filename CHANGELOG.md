@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `analyst trace --question TEXT`: show only questions containing TEXT, case ignored; with
+  `--against`, both sets are filtered before they are compared.
 - `analyst trace --outcome answered|repaired|failed|unfinished`: show only those runs.
 - `analyst trace NEW --against OLD --json`: the comparison as JSON.
 - `analyst trace NEW --against OLD --fail-on-worse`: exit status 1 when any question got

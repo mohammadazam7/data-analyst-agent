@@ -234,3 +234,20 @@ def test_the_comparison_as_json(traces: Path, capsys: pytest.CaptureFixture[str]
     ]
     assert main(["trace", str(traces), "--against", str(traces), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["changes"] == []
+
+
+def test_the_question_filter_matches_text_on_both_sides(
+    traces: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    word = "HOW MANY"
+    assert main(["trace", str(traces), "--question", word, "--json"]) == 0
+    kept = json.loads(capsys.readouterr().out)["runs"]
+    assert [r["question"] for r in kept] == ["how many cases?", "how many cases, second try?"]
+    assert main(["trace", str(traces), "--question", "no such words"]) == 0
+    assert "ask about 'no such words'" in capsys.readouterr().out
+    same = ["trace", str(traces), "--against", str(traces), "--question", word, "--json"]
+    assert main(same) == 0
+    compared = json.loads(capsys.readouterr().out)
+    assert compared["in_both"] == len(kept)
