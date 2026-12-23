@@ -251,3 +251,9 @@ def test_the_question_filter_matches_text_on_both_sides(
     assert main(same) == 0
     compared = json.loads(capsys.readouterr().out)
     assert compared["in_both"] == len(kept)
+
+
+def test_outcome_with_against_is_refused(traces: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["trace", str(traces), "--against", str(traces), "--outcome", "failed"]
+    assert main(args) == 2
+    assert "--question" in capsys.readouterr().err

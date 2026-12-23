@@ -214,11 +214,18 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"\nnote: {warning.message}")
             return 0
         if args.command == "trace":
+            if args.outcome is not None and args.against is not None:
+                print(
+                    "analyst: --outcome cannot be used with --against, since an outcome can"
+                    " differ between the two sets; use --question to narrow a comparison",
+                    file=sys.stderr,
+                )
+                return 2
             runs = _matching(read_traces(args.path), args.question)
             if args.question is not None and not runs:
                 print(f"no runs in {args.path} ask about {args.question!r}")
                 return 0
-            if args.outcome is not None and args.against is None:
+            if args.outcome is not None:
                 runs = [
                     r
                     for r in runs

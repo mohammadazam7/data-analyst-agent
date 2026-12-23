@@ -31,6 +31,10 @@ All notable changes to this project are documented here. The format follows
   time per question; with `--price-in` and `--price-out` it reports cost per question
   and per correct answer.
 
+### Fixed
+- `analyst trace --outcome` with `--against` was silently ignored; it is now refused with
+  a message pointing to `--question`.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
