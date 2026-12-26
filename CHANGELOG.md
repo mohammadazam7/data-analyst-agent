@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
   and per correct answer.
 
 ### Fixed
+- `analyst ask` and `analyst bench` refuse limits that cannot work, with a usage error:
+  `--max-repairs` below 0, `--max-rows` below 1, a `--query-timeout` of 0 or less, and
+  negative prices. A negative `--max-repairs` used to give up before the first attempt.
 - `analyst trace --outcome` with `--against` was silently ignored; it is now refused with
   a message pointing to `--question`.
 

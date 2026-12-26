@@ -4,7 +4,7 @@ import duckdb
 import pytest
 
 from data_analyst_agent import cli
-from data_analyst_agent.cli import CLIError, build_arg_parser, parse_duckdb_uri, run_ask
+from data_analyst_agent.cli import CLIError, build_arg_parser, main, parse_duckdb_uri, run_ask
 from data_analyst_agent.providers import ScriptedProvider
 
 
@@ -159,3 +159,28 @@ def test_main_reports_a_missing_model_endpoint_without_a_traceback(
     )
     assert status == 1
     assert "ANALYST_BASE_URL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--max-repairs", "-1"], "must be at least 0"),
+        (["--max-rows", "0"], "must be at least 1"),
+        (["--query-timeout", "0"], "more than 0 seconds"),
+        (["--max-rows", "many"], "expected a whole number"),
+    ],
+)
+def test_ask_refuses_limits_that_cannot_work(
+    args: list[str], message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = ["ask", "q", "--warehouse", "duckdb:///x.duckdb", "--schema", "s"]
+    with pytest.raises(SystemExit) as exit_info:
+        main([*base, *args])
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_bench_refuses_a_negative_price(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["bench", "s.toml", "--warehouse", "duckdb:///x.duckdb", "--price-in", "-1"])
+    assert "cannot be negative" in capsys.readouterr().err

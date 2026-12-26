@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from data_analyst_agent.agent import AgentError, AgentResult, ask, new_trace_path
@@ -61,6 +62,39 @@ def parse_duckdb_uri(uri: str) -> Path:
     return Path(path)
 
 
+def _whole(minimum: int) -> Callable[[str], int]:
+    def parse(text: str) -> int:
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from None
+        if value < minimum:
+            raise argparse.ArgumentTypeError(f"must be at least {minimum}, got {value}")
+        return value
+
+    return parse
+
+
+def _seconds(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number of seconds, got {text!r}") from None
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be more than 0 seconds, got {text}")
+    return value
+
+
+def _price(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a price, got {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"a price cannot be negative, got {text}")
+    return value
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analyst")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -75,9 +109,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         required=True,
         help="an allowed schema; may be given more than once",
     )
-    ask_parser.add_argument("--max-rows", type=int, default=1000)
-    ask_parser.add_argument("--query-timeout", type=float, default=30.0)
-    ask_parser.add_argument("--max-repairs", type=int, default=2)
+    ask_parser.add_argument("--max-rows", type=_whole(1), default=1000)
+    ask_parser.add_argument("--query-timeout", type=_seconds, default=30.0)
+    ask_parser.add_argument("--max-repairs", type=_whole(0), default=2)
     ask_parser.add_argument("--trace-dir", type=Path, default=DEFAULT_TRACE_DIR)
     ask_parser.add_argument("--dbt-manifest", type=Path, help=MANIFEST_HELP)
 
@@ -119,8 +153,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="answer with the gold queries instead of a model, to check the suite and harness",
     )
-    bench_parser.add_argument("--max-repairs", type=int, default=2)
-    bench_parser.add_argument("--query-timeout", type=float, default=30.0)
+    bench_parser.add_argument("--max-repairs", type=_whole(0), default=2)
+    bench_parser.add_argument("--query-timeout", type=_seconds, default=30.0)
     bench_parser.add_argument("--trace-dir", type=Path, default=DEFAULT_TRACE_DIR)
     bench_parser.add_argument("--dbt-manifest", type=Path, help=MANIFEST_HELP)
     bench_parser.add_argument("--out", type=Path, help="write the Markdown report here")
@@ -128,10 +162,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--hardware", default="Hardware not stated", help="described in the report, e.g. '2 vCPUs'"
     )
     bench_parser.add_argument(
-        "--price-in", type=float, help="USD per million input tokens, to report cost"
+        "--price-in", type=_price, help="USD per million input tokens, to report cost"
     )
     bench_parser.add_argument(
-        "--price-out", type=float, help="USD per million output tokens, to report cost"
+        "--price-out", type=_price, help="USD per million output tokens, to report cost"
     )
     return parser
 
