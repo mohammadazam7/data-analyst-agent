@@ -283,6 +283,13 @@ def main(argv: list[str] | None = None) -> int:
                 )
             return 0
         if args.command == "bench":
+            if args.out is not None:
+                # Make the folder before the run, not after: a benchmark can take a long
+                # time and cost money, and its report must not be lost to a missing folder.
+                try:
+                    args.out.parent.mkdir(parents=True, exist_ok=True)
+                except OSError as err:
+                    raise CLIError(f"cannot write the report to {args.out}: {err}") from None
             if args.gold:
                 report = run_bench(args, None, "gold queries")
             else:

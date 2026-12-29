@@ -201,7 +201,7 @@ def test_bench_command_with_gold_queries(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    out = tmp_path / "results.md"
+    out = tmp_path / "reports" / "dec" / "results.md"  # folders that do not exist yet
     status = cli.main(
         [
             "bench",
@@ -357,3 +357,27 @@ def test_a_correct_query_with_an_invented_figure_in_the_answer_is_counted(
     (tmp_path / "clean").mkdir()
     clean = run_suite(suite, GoldProvider(suite), warehouse, tmp_path / "clean")
     assert "does not contain: 0 of 3." in format_results(clean, model="gold", hardware="2 vCPUs")
+
+
+def test_bench_refuses_an_out_path_it_cannot_create_before_running(
+    small_suite: Path, warehouse_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("not a folder")
+    status = cli.main(
+        [
+            "bench",
+            str(small_suite),
+            "--warehouse",
+            f"duckdb:///{warehouse_file}",
+            "--gold",
+            "--trace-dir",
+            str(tmp_path / "traces"),
+            "--out",
+            str(blocker / "results.md"),
+        ]
+    )
+    assert status == 1
+    captured = capsys.readouterr()
+    assert "cannot write the report" in captured.err
+    assert captured.out == ""  # it stopped before running the benchmark
