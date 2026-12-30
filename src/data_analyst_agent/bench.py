@@ -75,6 +75,9 @@ def parse_suite(data: dict[str, Any]) -> Suite:
         raise SuiteError("the suite needs a non-empty list of schemas")
     if not isinstance(questions, list) or not questions:
         raise SuiteError("the suite has no [[question]] entries")
+    unknown = set(data) - {"name", "schemas", "question"}
+    if unknown:
+        raise SuiteError(f"the suite has unknown keys {sorted(unknown)}")
     parsed = tuple(_question(q, i) for i, q in enumerate(questions, start=1))
     ids = [q.id for q in parsed]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
@@ -88,7 +91,7 @@ def parse_suite(data: dict[str, Any]) -> Suite:
 def load_suite(path: Path) -> Suite:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as error:
+    except (OSError, tomllib.TOMLDecodeError) as error:
         raise SuiteError(f"{path}: {error}") from error
     return parse_suite(data)
 

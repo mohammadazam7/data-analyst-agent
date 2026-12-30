@@ -32,6 +32,8 @@ All notable changes to this project are documented here. The format follows
   and per correct answer.
 
 ### Fixed
+- `analyst bench` reports a missing suite file as an error instead of a traceback, and
+  refuses unknown top-level keys in a suite file.
 - `analyst bench --out` creates the report's folder before the run, and stops with an
   error before running if it cannot, instead of failing after a long, possibly billed run.
 - `analyst ask` and `analyst bench` refuse limits that cannot work, with a usage error:

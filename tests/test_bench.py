@@ -381,3 +381,15 @@ def test_bench_refuses_an_out_path_it_cannot_create_before_running(
     captured = capsys.readouterr()
     assert "cannot write the report" in captured.err
     assert captured.out == ""  # it stopped before running the benchmark
+
+
+def test_a_missing_suite_file_or_unknown_key_is_a_suite_error(tmp_path: Path) -> None:
+    with pytest.raises(SuiteError, match="No such file"):
+        load_suite(tmp_path / "nope.toml")
+    f = tmp_path / "s.toml"
+    f.write_text(
+        'name = "x"\nschemas = ["shop"]\ndescripton = "typo"\n'
+        '[[question]]\nid = "a"\nquestion = "q"\ngold = "select 1"\n'
+    )
+    with pytest.raises(SuiteError, match=r"unknown keys \['descripton'\]"):
+        load_suite(f)
